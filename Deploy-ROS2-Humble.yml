@@ -1,0 +1,145 @@
+- name: Install ROS2 Humble on Ubuntu for 20.04 and 22.04
+  hosts: all
+  become: true
+  vars_prompt:
+    - name: username
+      prompt: "Enter the username"
+      private: no
+
+  tasks:
+    - name: Ensure required packages are installed
+      apt:
+        name: 
+          - software-properties-common
+          - curl
+        state: present
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Ensure universe repository is added
+      apt_repository:
+        repo: 'deb http://archive.ubuntu.com/ubuntu/ {{ ansible_distribution_release }} universe'
+        state: present
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Get latest ros-apt-source release version
+      shell: |
+        curl -s https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F "tag_name" | awk -F\" '{print $4}'
+      register: ros_apt_version
+      changed_when: false
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Set download URL for ros-apt-source .deb
+      set_fact:
+        ros_apt_deb_url: "https://github.com/ros-infrastructure/ros-apt-source/releases/download/{{ ros_apt_version.stdout }}/ros2-apt-source_{{ ros_apt_version.stdout }}.{{ ansible_lsb.codename }}_all.deb"
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Download ros-apt-source .deb
+      get_url:
+        url: "{{ ros_apt_deb_url }}"
+        dest: /tmp/ros2-apt-source.deb
+        mode: '0644'
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Install ros-apt-source .deb
+      apt:
+        deb: /tmp/ros2-apt-source.deb
+        state: present
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Install ROS 2 Humble Desktop
+      apt:
+        name: ros-humble-desktop
+        state: present
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Install additional dependencies for Ubuntu 22.04
+      apt:
+        name: 
+          - python3-flake8-docstrings
+          - python3-pip
+          - python3-pytest-cov
+          - ros-dev-tools
+          - python3-flake8-blind-except
+          - python3-flake8-builtins
+          - python3-flake8-class-newline
+          - python3-flake8-comprehensions
+          - python3-flake8-deprecated
+          - python3-flake8-import-order
+          - python3-flake8-quotes
+          - python3-pytest-repeat
+          - python3-pytest-rerunfailures
+        state: present
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version == '22.04'
+
+    - name: Install additional dependencies for Ubuntu 20.04
+      apt:
+        name:
+          - python3-flake8-blind-except
+          - python3-flake8-builtins
+          - python3-flake8-class-newline
+          - python3-flake8-comprehensions
+          - python3-flake8-deprecated
+          - python3-flake8-import-order
+          - python3-flake8-quotes
+          - python3-pytest
+          - python3-pytest-repeat
+          - python3-pytest-rerunfailures
+        state: present
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version == '20.04'
+
+    - name: Create ROS 2 workspace directory
+      file:
+        path: "/home/{{ username }}/ros2_humble/src"
+        state: directory
+        recurse: yes
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Upgrade all packages
+      apt:
+        upgrade: yes
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Initialize rosdep
+      command: rosdep init
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Update rosdep
+      command: rosdep update
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Install ROS dependencies via rosdep
+      command: rosdep install --from-paths src --ignore-src -y --skip-keys "fastcdr rti-connext-dds-6.0.1 urdfdom_headers"
+      args:
+        chdir: "/home/{{ username }}/ros2_humble"
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Ensure .bashrc exists for the user
+      file:
+        path: "/home/{{ username }}/.bashrc"
+        state: touch
+        owner: "{{ username }}"
+        group: "{{ username }}"
+        mode: '0644'
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Append ROS 2 Humble environment to bashrc
+      lineinfile:
+        path: "/home/{{ username }}/.bashrc"
+        insertafter: EOF
+        line: |
+          
+          # ROS 2 Humble
+          source /opt/ros/humble/setup.bash
+        state: present
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
+
+    - name: Reload .bashrc for the current session
+      shell: "source /home/{{ username }}/.bashrc"
+      args:
+        executable: /bin/bash
+      when: ansible_distribution == 'Ubuntu' and ansible_distribution_version in ['20.04', '22.04']
